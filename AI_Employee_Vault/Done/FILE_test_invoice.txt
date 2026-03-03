@@ -1,0 +1,2 @@
+Test invoice from Client A for January 2026 - Amount: $1500
+Please process and send to client_a@email.com

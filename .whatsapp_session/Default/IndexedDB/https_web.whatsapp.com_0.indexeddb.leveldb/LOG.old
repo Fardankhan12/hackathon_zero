@@ -1,0 +1,16 @@
+2026/03/03-03:19:52.351 4458 Reusing MANIFEST C:\Users\Fahad Hussain\Documents\GitHub\hackathon_zero\.whatsapp_session\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/MANIFEST-000001
+2026/03/03-03:19:52.352 4458 Recovering log #111
+2026/03/03-03:19:52.620 4458 Reusing old log C:\Users\Fahad Hussain\Documents\GitHub\hackathon_zero\.whatsapp_session\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb/000111.log 
+2026/03/03-03:20:47.631 4458 Level-0 table #121: started
+2026/03/03-03:20:47.990 4458 Level-0 table #121: 1084629 bytes OK
+2026/03/03-03:20:48.110 4458 Delete type=0 #111
+2026/03/03-03:20:48.911 4234 Compacting 1@1 + 6@2 files
+2026/03/03-03:20:51.000 4234 Generated table #122@1: 25843 keys, 2187466 bytes
+2026/03/03-03:20:51.419 4234 Generated table #123@1: 1733 keys, 2151944 bytes
+2026/03/03-03:20:52.007 4234 Generated table #124@1: 8723 keys, 2170967 bytes
+2026/03/03-03:20:53.038 4234 Generated table #125@1: 28073 keys, 2278306 bytes
+2026/03/03-03:20:54.032 4234 Generated table #126@1: 45540 keys, 2186243 bytes
+2026/03/03-03:20:54.670 4234 Generated table #127@1: 99438 keys, 2207612 bytes
+2026/03/03-03:20:54.670 4234 Compacted 1@1 + 6@2 files => 13182538 bytes
+2026/03/03-03:20:54.770 4234 compacted to: files[ 0 0 6 0 0 0 0 ]
+2026/03/03-03:20:54.770 4234 Delete type=2 #121

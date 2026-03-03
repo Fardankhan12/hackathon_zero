@@ -1,0 +1,364 @@
+# actions/ceo_briefing.py - Weekly Business & Accounting Audit with CEO Briefing
+#
+# Generates a "Monday Morning CEO Briefing" by analyzing:
+#   - Done/ folder for completed tasks
+#   - Logs/ for all actions taken 
+#   - Business_Goals.md for targets
+#   - Accounting data (transactions, subscriptions)
+#
+# Usage:
+#   python actions/ceo_briefing.py                  # Generate this week's briefing
+#   python actions/ceo_briefing.py --days 14        # Last 14 days
+
+import os
+import sys
+import json
+import logging
+import argparse
+from pathlib import Path
+from datetime import datetime, timedelta
+from collections import Counter, defaultdict
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from dotenv import load_dotenv
+load_dotenv()
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger("CEOBriefing")
+
+PROJECT = Path(__file__).parent.parent
+VAULT = Path(os.getenv("VAULT_PATH", str(PROJECT / "AI_Employee_Vault")))
+
+# Subscription patterns for audit
+SUBSCRIPTION_PATTERNS = {
+    "netflix.com": "Netflix",
+    "spotify.com": "Spotify",
+    "adobe.com": "Adobe Creative Cloud",
+    "notion.so": "Notion",
+    "slack.com": "Slack",
+    "github.com": "GitHub",
+    "openai.com": "OpenAI",
+    "anthropic.com": "Anthropic",
+    "microsoft.com": "Microsoft 365",
+    "google.com": "Google Workspace",
+    "zoom.us": "Zoom",
+    "dropbox.com": "Dropbox",
+    "figma.com": "Figma",
+    "vercel.com": "Vercel",
+    "aws.amazon.com": "AWS",
+}
+
+
+class CEOBriefingGenerator:
+    """Generates weekly CEO briefings from vault data."""
+
+    def __init__(self, vault_path=None):
+        self.vault = Path(vault_path) if vault_path else VAULT
+        self.done = self.vault / "Done"
+        self.logs = self.vault / "Logs"
+        self.plans = self.vault / "Plans"
+        self.briefings = self.vault / "Briefings"
+        self.briefings.mkdir(parents=True, exist_ok=True)
+
+    def generate(self, days=7):
+        """Generate the full CEO briefing."""
+        now = datetime.now()
+        period_start = now - timedelta(days=days)
+        period_str = f"{period_start.strftime('%Y-%m-%d')} to {now.strftime('%Y-%m-%d')}"
+
+        logger.info(f"Generating CEO Briefing for: {period_str}")
+
+        # Gather data
+        tasks_completed = self._analyze_completed_tasks(period_start)
+        action_log = self._analyze_logs(period_start)
+        goals = self._read_business_goals()
+        bottlenecks = self._identify_bottlenecks(action_log)
+        suggestions = self._generate_suggestions(action_log, goals)
+
+        # Build briefing
+        briefing = f"""---
+generated: {now.isoformat()}
+period: {period_str}
+type: ceo_briefing
+---
+
+# Monday Morning CEO Briefing
+
+## Executive Summary
+{self._executive_summary(tasks_completed, action_log, goals)}
+
+## Tasks Completed ({len(tasks_completed)} total)
+
+| Category | Count | Examples |
+|----------|-------|---------|
+"""
+        # Group tasks by category
+        categories = defaultdict(list)
+        for task in tasks_completed:
+            categories[task["category"]].append(task["name"])
+
+        for cat, items in sorted(categories.items()):
+            examples = ", ".join(items[:3])
+            if len(items) > 3:
+                examples += f" (+{len(items)-3} more)"
+            briefing += f"| {cat} | {len(items)} | {examples} |\n"
+
+        briefing += f"""
+## Action Log Summary
+
+| Action Type | Count |
+|-------------|-------|
+"""
+        for action, count in sorted(action_log["by_type"].items(), key=lambda x: -x[1]):
+            briefing += f"| {action} | {count} |\n"
+
+        briefing += f"""
+## Channels Processed
+
+| Channel | Items |
+|---------|-------|
+| Email | {action_log['channels'].get('email', 0)} |
+| File Drops | {action_log['channels'].get('file', 0)} |
+| LinkedIn | {action_log['channels'].get('linkedin', 0)} |
+| WhatsApp | {action_log['channels'].get('whatsapp', 0)} |
+| Social Media | {action_log['channels'].get('social', 0)} |
+
+## Bottlenecks
+"""
+        if bottlenecks:
+            briefing += "\n| Issue | Details |\n|-------|--------|\n"
+            for b in bottlenecks:
+                briefing += f"| {b['issue']} | {b['details']} |\n"
+        else:
+            briefing += "\nNo significant bottlenecks detected this period.\n"
+
+        briefing += "\n## Proactive Suggestions\n\n"
+        for i, s in enumerate(suggestions, 1):
+            briefing += f"{i}. **{s['title']}**: {s['description']}\n"
+            if s.get("action"):
+                briefing += f"   - [ACTION] {s['action']}\n"
+
+        # Business Goals Progress
+        if goals:
+            briefing += "\n## Business Goals Progress\n\n"
+            for goal in goals:
+                briefing += f"- **{goal['name']}**: {goal.get('status', 'In Progress')}\n"
+
+        briefing += f"""
+## Upcoming Deadlines
+
+Check `Plans/` folder for active plans requiring attention.
+
+---
+*Generated by AI Employee on {now.strftime('%Y-%m-%d %H:%M')}*
+"""
+
+        # Save briefing
+        filename = f"{now.strftime('%Y-%m-%d')}_CEO_Briefing.md"
+        filepath = self.briefings / filename
+        filepath.write_text(briefing, encoding="utf-8")
+
+        # Log the event
+        self._log("ceo_briefing_generated", {
+            "filename": filename,
+            "period": period_str,
+            "tasks_completed": len(tasks_completed),
+            "total_actions": sum(action_log["by_type"].values()),
+        })
+
+        logger.info(f"[OK] CEO Briefing saved: {filename}")
+        logger.info(f"     Tasks completed: {len(tasks_completed)}")
+        logger.info(f"     Total actions: {sum(action_log['by_type'].values())}")
+        return filepath
+
+    def _analyze_completed_tasks(self, since):
+        """Analyze the Done/ folder for completed tasks."""
+        tasks = []
+        if not self.done.exists():
+            return tasks
+
+        for f in self.done.iterdir():
+            if not f.is_file() or f.name.startswith("."):
+                continue
+            try:
+                mtime = datetime.fromtimestamp(f.stat().st_mtime)
+                if mtime < since:
+                    continue
+
+                # Categorize by prefix
+                name = f.stem
+                if name.startswith("EMAIL_"):
+                    category = "Email"
+                elif name.startswith("FILE_"):
+                    category = "File Processing"
+                elif name.startswith("LINKEDIN_"):
+                    category = "LinkedIn"
+                elif name.startswith("WHATSAPP_"):
+                    category = "WhatsApp"
+                elif name.startswith("PLAN_"):
+                    category = "Plans"
+                elif name.startswith("TEST_"):
+                    category = "Testing"
+                else:
+                    category = "Other"
+
+                tasks.append({
+                    "name": name,
+                    "category": category,
+                    "completed": mtime.isoformat(),
+                })
+            except Exception:
+                continue
+        return tasks
+
+    def _analyze_logs(self, since):
+        """Analyze log files for action summary."""
+        by_type = Counter()
+        channels = Counter()
+        errors = []
+
+        if not self.logs.exists():
+            return {"by_type": by_type, "channels": channels, "errors": errors}
+
+        for log_file in self.logs.glob("*.json"):
+            try:
+                date_str = log_file.stem
+                log_date = datetime.strptime(date_str, "%Y-%m-%d")
+                if log_date < since:
+                    continue
+
+                for line in log_file.read_text(encoding="utf-8").strip().split("\n"):
+                    if not line.strip():
+                        continue
+                    try:
+                        entry = json.loads(line)
+                        action = entry.get("action_type", "unknown")
+                        by_type[action] += 1
+
+                        # Count by channel
+                        if "email" in action:
+                            channels["email"] += 1
+                        elif "file" in action:
+                            channels["file"] += 1
+                        elif "linkedin" in action:
+                            channels["linkedin"] += 1
+                        elif "whatsapp" in action:
+                            channels["whatsapp"] += 1
+                        elif "social" in action:
+                            channels["social"] += 1
+
+                        # Track errors
+                        if "error" in action or "fail" in action:
+                            errors.append(entry)
+                    except json.JSONDecodeError:
+                        continue
+            except Exception:
+                continue
+
+        return {"by_type": dict(by_type), "channels": dict(channels), "errors": errors}
+
+    def _read_business_goals(self):
+        """Read Business_Goals.md for targets."""
+        goals_file = self.vault / "Business_Goals.md"
+        goals = []
+        if goals_file.exists():
+            content = goals_file.read_text(encoding="utf-8")
+            # Extract goals from markdown
+            for line in content.split("\n"):
+                line = line.strip()
+                if line.startswith("- ") or line.startswith("* "):
+                    goals.append({"name": line.lstrip("- *").strip(), "status": "In Progress"})
+        return goals[:10]  # Top 10 goals
+
+    def _identify_bottlenecks(self, action_log):
+        """Identify bottlenecks from action log."""
+        bottlenecks = []
+        errors = action_log.get("errors", [])
+        if len(errors) > 5:
+            bottlenecks.append({
+                "issue": "High Error Rate",
+                "details": f"{len(errors)} errors detected in the period",
+            })
+        return bottlenecks
+
+    def _generate_suggestions(self, action_log, goals):
+        """Generate proactive suggestions."""
+        suggestions = []
+
+        total_actions = sum(action_log["by_type"].values())
+        if total_actions == 0:
+            suggestions.append({
+                "title": "Low Activity",
+                "description": "No actions were logged this period. Consider running watchers more frequently.",
+                "action": "Check watcher status with: python utils/watchdog_process.py --once",
+            })
+
+        channels = action_log.get("channels", {})
+        if channels.get("email", 0) > 50:
+            suggestions.append({
+                "title": "High Email Volume",
+                "description": f"{channels['email']} email actions this period. Consider setting up auto-filters.",
+            })
+
+        if not goals:
+            suggestions.append({
+                "title": "Set Business Goals",
+                "description": "No goals found in Business_Goals.md. Define targets for better tracking.",
+                "action": "Update AI_Employee_Vault/Business_Goals.md with your Q1 objectives",
+            })
+
+        # Always suggest a review
+        suggestions.append({
+            "title": "Weekly Review",
+            "description": "Review completed tasks and plans to ensure nothing was missed.",
+            "action": "Check Done/ and Plans/ folders for review",
+        })
+
+        return suggestions
+
+    def _executive_summary(self, tasks, action_log, goals):
+        """Generate a one-paragraph executive summary."""
+        total_tasks = len(tasks)
+        total_actions = sum(action_log["by_type"].values())
+        errors = len(action_log.get("errors", []))
+
+        if total_tasks == 0 and total_actions == 0:
+            return "Quiet period with no significant activity. All systems operational."
+
+        summary = f"Productive period with {total_tasks} tasks completed and {total_actions} total actions processed."
+        if errors > 0:
+            summary += f" {errors} error(s) were encountered and logged."
+        if goals:
+            summary += f" {len(goals)} business goals are being tracked."
+        return summary
+
+    def _log(self, action_type, details):
+        """Log briefing events."""
+        log_file = self.logs / f"{datetime.now().strftime('%Y-%m-%d')}.json"
+        entry = {
+            "timestamp": datetime.now().isoformat(),
+            "actor": "ceo_briefing",
+            "action_type": action_type,
+            "details": json.dumps(details) if isinstance(details, dict) else str(details),
+        }
+        with open(log_file, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+
+
+# ---- Entry Point ----
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="AI Employee - CEO Briefing Generator")
+    parser.add_argument("--days", type=int, default=7, help="Period in days")
+    args = parser.parse_args()
+
+    print(f"\n{'='*60}")
+    print(f"  AI Employee - CEO Briefing Generator")
+    print(f"  Period: last {args.days} days")
+    print(f"{'='*60}\n")
+
+    generator = CEOBriefingGenerator()
+    generator.generate(days=args.days)

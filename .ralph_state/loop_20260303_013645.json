@@ -1,0 +1,11 @@
+{
+  "prompt": "Test loop",
+  "status": "testing",
+  "iteration": 0,
+  "max_iterations": 1,
+  "started": "2026-03-03T01:36:45.545546",
+  "last_updated": "2026-03-03T01:36:45.545564",
+  "completion_promise": "TASK_COMPLETE",
+  "watch_file": null,
+  "output_lines": 0
+}

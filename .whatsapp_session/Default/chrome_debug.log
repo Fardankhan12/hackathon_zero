@@ -1,0 +1,6 @@
+[0303/032219.395:INFO:CONSOLE:181] "Event handler of 'x-storagemutated-1' event must be added on the initial evaluation of worker script.", source: https://static.whatsapp.net/rsrc.php/v4/yW/r/n-xjHtudgPm.js (181)
+[0303/032222.217:INFO:CONSOLE:77] "ErrorUtils caught an error:
+
+[uim] multiple roots: existing=App new=App (multiple-uim-roots)
+
+Subsequent non-fatal errors won't be logged; see https://fburl.com/debugjs. [object Object]", source: https://static.whatsapp.net/rsrc.php/v4/ya/r/rN765f0m1ID.js (77)
